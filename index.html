@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>The Oracle — Daily Puzzle</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#111827">
+
+<style>
+:root {
+  --bg: #0f172a;
+  --card: #111827;
+  --accent: #22c55e;
+  --danger: #ef4444;
+  --text: #e5e7eb;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: system-ui, sans-serif;
+  background: radial-gradient(circle at top, #1e293b, var(--bg));
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.card {
+  width: 92%;
+  max-width: 480px;
+  background: var(--card);
+  border-radius: 22px;
+  padding: 28px;
+  box-shadow: 0 30px 60px rgba(0,0,0,.6);
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.9rem;
+}
+
+.sub {
+  opacity: .7;
+  margin: 6px 0 18px;
+}
+
+.puzzle {
+  font-size: 1.3rem;
+  white-space: pre-line;
+  margin: 20px 0;
+}
+
+input {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  font-size: 1rem;
+  text-align: center;
+}
+
+button {
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: none;
+  margin-top: 10px;
+  font-weight: bold;
+  background: var(--accent);
+  cursor: pointer;
+}
+
+button:disabled {
+  background: #334155;
+  cursor: not-allowed;
+}
+
+.stats {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 18px;
+  font-size: .9rem;
+  opacity: .85;
+}
+
+.msg {
+  min-height: 24px;
+  margin-top: 14px;
+}
+
+.badges {
+  margin-top: 14px;
+  font-size: .85rem;
+}
+
+.confetti {
+  position: fixed;
+  width: 8px;
+  height: 8px;
+  top: -10px;
+  animation: fall 2s linear forwards;
+}
+
+@keyframes fall {
+  to { transform: translateY(100vh) rotate(720deg); opacity: 0; }
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+  <h1>🔮 The Oracle</h1>
+  <div class="sub" id="date"></div>
+
+  <div class="puzzle" id="puzzle"></div>
+
+  <input id="answer" placeholder="Your answer…" autocomplete="off">
+  <button id="submit">Submit</button>
+
+  <div class="msg" id="msg"></div>
+
+  <div class="stats">
+    <div>🔥 Streak: <span id="streak">0</span></div>
+    <div>⏱ <span id="timer">0</span>s</div>
+    <div>🎯 Lv <span id="level">1</span></div>
+  </div>
+
+  <div class="badges" id="badges"></div>
+</div>
+
+<script>
+/* ================= CORE STATE ================= */
+const today = new Date().toISOString().slice(0,10);
+document.getElementById("date").textContent = today;
+
+let streak = +localStorage.getItem("streak") || 0;
+let last = localStorage.getItem("lastSolved");
+let level = Math.min(5, Math.floor(streak / 3) + 1);
+
+document.getElementById("streak").textContent = streak;
+document.getElementById("level").textContent = level;
+
+/* ============== ANTI-CHEAT =================== */
+if (last && last > today) {
+  streak = 0;
+  localStorage.clear();
+  alert("Time manipulation detected. Streak reset.");
+}
+
+/* ============== TIMER ======================== */
+let seconds = 0;
+const timer = setInterval(() => {
+  seconds++;
+  document.getElementById("timer").textContent = seconds;
+}, 1000);
+
+/* ============== PUZZLES ====================== */
+function seeded(seed) {
+  let x = Math.sin(seed) * 10000;
+  return x - Math.floor(x);
+}
+
+function dailySeed() {
+  return +today.replace(/-/g,"");
+}
+
+function puzzleFactory() {
+  const r = seeded(dailySeed());
+  if (r < 0.33) return numberPuzzle();
+  if (r < 0.66) return wordPuzzle();
+  return logicPuzzle();
+}
+
+/* --- TYPES --- */
+function numberPuzzle() {
+  let a = (dailySeed() % 7) + level;
+  let b = a * (level + 1);
+  let c = b + a;
+  return {
+    q: `${a}, ${b}, ${c}, ?`,
+    a: c + b
+  };
+}
+
+function wordPuzzle() {
+  const words = ["CODE","LOGIC","ARRAY","STACK","DEBUG"];
+  let w = words[level - 1];
+  return {
+    q: `Reverse + shift one letter:\n${w}`,
+    a: w.split("").reverse()
+          .map(c => String.fromCharCode(c.charCodeAt(0)+1))
+          .join("")
+  };
+}
+
+function logicPuzzle() {
+  let n = level + 2;
+  return {
+    q: `I speak without a mouth and hear without ears.\nWhat am I?`,
+    a: "echo"
+  };
+}
+
+const puzzle = puzzleFactory();
+document.getElementById("puzzle").textContent = puzzle.q;
+
+/* ============== GAME LOGIC =================== */
+const input = document.getElementById("answer");
+const btn = document.getElementById("submit");
+const msg = document.getElementById("msg");
+
+if (last === today) lock();
+
+btn.onclick = () => {
+  if (input.value.toLowerCase().trim() == puzzle.a.toString().toLowerCase()) {
+    win();
+  } else {
+    msg.textContent = "❌ Try again!";
+    msg.style.color = "var(--danger)";
+    beep(false);
+  }
+};
+
+function win() {
+  clearInterval(timer);
+  msg.textContent = "✨ Correct. The Oracle approves.";
+  msg.style.color = "var(--accent)";
+  celebrate();
+  beep(true);
+
+  if (last === yesterday()) streak++;
+  else streak = 1;
+
+  localStorage.setItem("streak", streak);
+  localStorage.setItem("lastSolved", today);
+  unlockBadges();
+
+  lock();
+}
+
+function lock() {
+  input.disabled = true;
+  btn.disabled = true;
+}
+
+/* ============== BADGES ======================= */
+function unlockBadges() {
+  const b = [];
+  if (streak >= 3) b.push("🥉 Consistent");
+  if (streak >= 7) b.push("🥈 Dedicated");
+  if (streak >= 14) b.push("🥇 Relentless");
+  if (seconds < 20) b.push("⚡ Speedrunner");
+
+  document.getElementById("badges").textContent =
+    b.length ? "Achievements: " + b.join(" · ") : "";
+}
+
+/* ============== FX =========================== */
+function celebrate() {
+  for (let i=0;i<40;i++) {
+    const c = document.createElement("div");
+    c.className = "confetti";
+    c.style.left = Math.random()*100+"vw";
+    c.style.background = `hsl(${Math.random()*360},100%,60%)`;
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(),2000);
+  }
+}
+
+function beep(success) {
+  const ctx = new AudioContext();
+  const o = ctx.createOscillator();
+  o.frequency.value = success ? 880 : 220;
+  o.connect(ctx.destination);
+  o.start();
+  o.stop(ctx.currentTime + 0.15);
+}
+
+function yesterday() {
+  const d = new Date();
+  d.setDate(d.getDate()-1);
+  return d.toISOString().slice(0,10);
+}
+</script>
+
+</body>
+</html>
